@@ -201,9 +201,9 @@
       uid: user.id,
       token: token || randomId(),
       remember: !!remember,
-      expires: expires || Date.now() + (remember ? REMEMBER_MS : SESSION_MS)
+      expires: expires || Date.now() + (remember ? REMEMBER_MS : SESSION_MS),
+      user: publicUser(user)
     };
-    if (token) session.user = publicUser(user);
     endSession();
     write(remember ? localStorage : sessionStorage, SESSION_KEY, session);
     return session;
@@ -236,12 +236,17 @@
     var name = String(input.name || '').trim();
     var email = normalizeEmail(input.email);
     if (usesDatabase()) {
-      var created = await apiRequest('signup', {
-        method: 'POST',
-        body: JSON.stringify({ name: name, email: email, password: input.password })
-      });
-      if (created.ok) logOut();
-      return created;
+      try {
+        var created = await apiRequest('signup', {
+          method: 'POST',
+          body: JSON.stringify({ name: name, email: email, password: input.password })
+        });
+        if (created.ok) logOut();
+        return created;
+      } catch (error) {
+        // The static preview server has no account API. Use the browser account
+        // fallback below so sign-up can still be tested locally.
+      }
     }
     var users = getUsers();
 
@@ -271,12 +276,16 @@
     var email = normalizeEmail(input.email);
 
     if (usesDatabase()) {
-      var result = await apiRequest('login', {
-        method: 'POST',
-        body: JSON.stringify({ email: email, password: input.password, remember: input.remember })
-      });
-      if (result.ok) startSession(result.user, input.remember, result.token, result.expiresAt);
-      return result;
+      try {
+        var result = await apiRequest('login', {
+          method: 'POST',
+          body: JSON.stringify({ email: email, password: input.password, remember: input.remember })
+        });
+        if (result.ok) startSession(result.user, input.remember, result.token, result.expiresAt);
+        return result;
+      } catch (error) {
+        // Static preview: continue with browser-local account storage.
+      }
     }
 
     var wait = lockRemaining(email);

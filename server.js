@@ -356,21 +356,21 @@ app.post('/api/payments/quote', requireAccount, (request, response) => {
 
 app.post('/api/payments/paystack/initialize', requireAccount, async (request, response) => {
   const body = request.body || {};
-  const fullName = String(body.fullName || '').trim();
+  const fullName = String(body.fullName || request.account.name || '').trim();
   const address1 = String(body.address1 || '').trim();
   const address2 = String(body.address2 || '').trim();
   const city = String(body.city || '').trim();
   const region = String(body.region || '').trim();
   const postal = String(body.postal || '').trim();
-  const country = String(body.country || '').trim();
+  const country = String(body.country || 'Ghana').trim();
   const phone = String(body.phone || '').trim();
   const items = checkoutItems(body.items);
   const promoCode = String(body.promoCode || '').trim().toUpperCase();
 
-    if (!fullName || fullName.length > 120 || !phone || !address1 || address1.length > 200 ||
-      address2.length > 200 || !city || city.length > 120 || region.length > 120 ||
-      !postal || postal.length > 32 || !SHIPPING_COUNTRIES.has(country) || phone.length > 32 || !items) {
-    return response.status(400).json({ ok: false, message: 'Check your shipping details and cart, then try again.' });
+  if (fullName.length > 120 || address1.length > 200 || address2.length > 200 ||
+      city.length > 120 || region.length > 120 || postal.length > 32 ||
+      phone.length > 32 || (country && !SHIPPING_COUNTRIES.has(country)) || !items) {
+    return response.status(400).json({ ok: false, message: 'Check your cart details and try again.' });
   }
   if (!validPromoCode(promoCode)) {
     return response.status(400).json({ ok: false, message: 'That promo code is not valid.' });

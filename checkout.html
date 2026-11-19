@@ -45,66 +45,8 @@
         <div class="checkout-shell">
           <div class="checkout-main">
             <section class="checkout-section">
-              <h2 class="checkout-section-title"><span class="step-num">1</span> Contact &amp; shipping</h2>
-
-              <label class="field">
-                <span>Full name</span>
-                <input type="text" id="contactName" name="contactName" placeholder="Jordan Taylor" autocomplete="name" required />
-                <span class="field-error" id="contactNameError"></span>
-              </label>
-
-              <label class="field">
-                <span>Email address</span>
-                <input type="email" id="contactEmail" name="contactEmail" placeholder="you@example.com" autocomplete="email" readonly required />
-                <span class="field-error" id="contactEmailError"></span>
-              </label>
-
-              <label class="field">
-                <span>Phone number</span>
-                <input type="tel" id="phone" name="phone" placeholder="+233 24 000 0000" autocomplete="tel" required />
-                <span class="field-error" id="phoneError"></span>
-              </label>
-
-              <label class="field">
-                <span>Address</span>
-                <input type="text" id="address1" name="address1" placeholder="Street address" autocomplete="address-line1" required />
-                <span class="field-error" id="address1Error"></span>
-              </label>
-
-              <label class="field">
-                <span>Apartment, suite, etc. (optional)</span>
-                <input type="text" id="address2" name="address2" placeholder="Apt, floor, unit" autocomplete="address-line2" />
-              </label>
-
-              <div class="grid-3">
-                <label class="field">
-                  <span>City</span>
-                  <input type="text" id="city" name="city" placeholder="City" autocomplete="address-level2" required />
-                  <span class="field-error" id="cityError"></span>
-                </label>
-                <label class="field">
-                  <span>State / region</span>
-                  <input type="text" id="region" name="region" placeholder="State" autocomplete="address-level1" />
-                </label>
-                <label class="field">
-                  <span>Postal code</span>
-                  <input type="text" id="postal" name="postal" placeholder="ZIP / postal code" autocomplete="postal-code" required />
-                  <span class="field-error" id="postalError"></span>
-                </label>
-              </div>
-
-              <label class="field">
-                <span>Country</span>
-                <select id="country" name="country" class="select-input" autocomplete="country-name">
-                  <option selected>Ghana</option>
-                  <option>United States</option>
-                  <option>Nigeria</option>
-                  <option>United Kingdom</option>
-                  <option>Canada</option>
-                  <option>South Africa</option>
-                  <option>Other</option>
-                </select>
-              </label>
+              <h2 class="checkout-section-title"><span class="step-num">1</span> Payment</h2>
+              <p class="auth-sub">Your account details will be used for payment verification.</p>
             </section>
           </div>
 
@@ -173,11 +115,9 @@
     <script>
       const user = Auth.currentUser();
       const CART_KEY = 'comerence.cart';
-      const SHIPPING_KEY = 'comerence.checkout.shipping';
       const PROMO_KEY = 'comerence.checkout.promo';
       const PAYMENT_REFERENCE_KEY = 'comerence.checkout.reference';
       const PAYMENT_STATUS_KEY = 'comerence.checkout.payment';
-      const shippingFields = ['contactName', 'contactEmail', 'phone', 'address1', 'address2', 'city', 'region', 'postal', 'country'];
       let cart = [];
       try {
         const savedCart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
@@ -207,23 +147,6 @@
         quote = null;
       }
 
-      function shippingDetails() {
-        return Object.fromEntries(shippingFields.map((id) => [id, document.getElementById(id).value.trim()]));
-      }
-
-      function saveShippingDetails() {
-        try { sessionStorage.setItem(SHIPPING_KEY, JSON.stringify(shippingDetails())); } catch (error) {}
-      }
-
-      function restoreShippingDetails() {
-        try {
-          const saved = JSON.parse(sessionStorage.getItem(SHIPPING_KEY) || '{}');
-          shippingFields.forEach((id) => {
-            if (saved[id]) document.getElementById(id).value = saved[id];
-          });
-        } catch (error) {}
-      }
-
       function renderSummary() {
         const list = document.getElementById('checkoutItems');
         if (!cart.length) {
@@ -249,12 +172,6 @@
         document.getElementById('sumDiscount').textContent = '-' + formatCurrency(quote.totals.discountMinor / 100);
         document.getElementById('sumTotal').textContent = formatCurrency(quote.totals.amountMinor / 100);
       }
-
-      if (user) {
-        document.getElementById('contactName').value = user.name || '';
-        document.getElementById('contactEmail').value = user.email || '';
-      }
-      restoreShippingDetails();
 
       async function loadQuote() {
         const promoCode = document.getElementById('promoInput').value.trim().toUpperCase();
@@ -312,8 +229,6 @@
             document.getElementById('successCount').textContent = String(order.items.reduce((sum, item) => sum + item.quantity, 0));
             document.getElementById('successTotal').textContent = formatCurrency(order.amountMinor / 100);
             localStorage.removeItem(CART_KEY);
-            sessionStorage.removeItem(SHIPPING_KEY);
-            sessionStorage.removeItem(PROMO_KEY);
             sessionStorage.removeItem(PAYMENT_REFERENCE_KEY);
             sessionStorage.removeItem(PAYMENT_STATUS_KEY);
             return;
@@ -351,17 +266,9 @@
           return;
         }
 
-        const requiredFields = ['contactName', 'contactEmail', 'phone', 'address1', 'city', 'postal'];
-        const firstMissing = requiredFields.find((id) => !document.getElementById(id).value.trim());
-        if (firstMissing) {
-          showCheckoutError('Complete your name, email, phone, address, city, and postal code to continue.');
-          document.getElementById(firstMissing).focus();
-          return;
-        }
-        const email = document.getElementById('contactEmail').value.trim();
+        const email = user && user.email ? user.email.trim() : '';
         if (!Auth.isValidEmail(email)) {
-          showCheckoutError('Enter a valid email address.');
-          document.getElementById('contactEmail').focus();
+          showCheckoutError('Your account needs a valid email address before payment.');
           return;
         }
 
@@ -372,19 +279,18 @@
           const result = await Auth.authenticatedRequest('/api/payments/paystack/initialize', {
             method: 'POST',
             body: JSON.stringify({
-              fullName: document.getElementById('contactName').value.trim(),
-              phone: document.getElementById('phone').value.trim(),
-              address1: document.getElementById('address1').value.trim(),
-              address2: document.getElementById('address2').value.trim(),
-              city: document.getElementById('city').value.trim(),
-              region: document.getElementById('region').value.trim(),
-              postal: document.getElementById('postal').value.trim(),
-              country: document.getElementById('country').value,
+              fullName: user.name || '',
+              phone: '',
+              address1: '',
+              address2: '',
+              city: '',
+              region: '',
+              postal: '',
+              country: 'Ghana',
               items: cart.map((item) => ({ id: item.id, color: item.color, quantity: item.quantity })),
               promoCode: document.getElementById('promoInput').value.trim().toUpperCase()
             })
           });
-          saveShippingDetails();
           window.location.assign(result.authorizationUrl);
         } catch (error) {
           showCheckoutError(error.message);
