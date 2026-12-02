@@ -3,7 +3,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { checkoutItems, orderTotals, paidTransactionMatches, validPaystackSignature, validPromoCode } = require('../server');
+const {
+  checkoutItems,
+  orderTotals,
+  paidTransactionMatches,
+  validPaystackSignature,
+  validPromoCode,
+  paymentCallbackUrl,
+  pool
+} = require('../server');
+
+test.after(async () => {
+  await pool.end();
+});
 
 test('checkout items use server catalog data instead of client prices', () => {
   const [item] = checkoutItems([{ id: 1, color: 'Ruby Red', quantity: 2, price: 0, name: 'Forged item' }]);
@@ -85,4 +97,25 @@ test('webhook signature is verified against the raw request body', () => {
   assert.equal(validPaystackSignature(rawBody, signature, secret), true);
   assert.equal(validPaystackSignature(Buffer.from('{"event":"charge.failed"}'), signature, secret), false);
   assert.equal(validPaystackSignature(rawBody, 'forged', secret), false);
+});
+
+test('Paystack callback URL is derived from an HTTPS app base URL', () => {
+  const previousAppUrl = process.env.APP_BASE_URL;
+  const previousRenderUrl = process.env.RENDER_EXTERNAL_URL;
+  const previousCallbackUrl = process.env.PAYSTACK_CALLBACK_URL;
+  process.env.APP_BASE_URL = 'https://store.example.com';
+  delete process.env.RENDER_EXTERNAL_URL;
+  delete process.env.PAYSTACK_CALLBACK_URL;
+
+  assert.equal(
+    paymentCallbackUrl(),
+    'https://store.example.com/api/payments/paystack/callback'
+  );
+
+  if (previousAppUrl === undefined) delete process.env.APP_BASE_URL;
+  else process.env.APP_BASE_URL = previousAppUrl;
+  if (previousRenderUrl === undefined) delete process.env.RENDER_EXTERNAL_URL;
+  else process.env.RENDER_EXTERNAL_URL = previousRenderUrl;
+  if (previousCallbackUrl === undefined) delete process.env.PAYSTACK_CALLBACK_URL;
+  else process.env.PAYSTACK_CALLBACK_URL = previousCallbackUrl;
 });

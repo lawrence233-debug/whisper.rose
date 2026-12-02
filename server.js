@@ -93,27 +93,52 @@ function paystackSecret() {
   return secret;
 }
 
-function paymentCallbackUrl() {
-  const configuredUrl = process.env.APP_BASE_URL || process.env.RENDER_EXTERNAL_URL;
-  if (!configuredUrl) throw new Error('APP_BASE_URL is not configured.');
+function paymentCallbackUrl(request) {
+  let configuredUrl = process.env.PAYSTACK_CALLBACK_URL ||
+    process.env.APP_BASE_URL ||
+    process.env.RENDER_EXTERNAL_URL;
+
+  if (!configuredUrl && request) {
+    const forwardedProto = String(request.get('x-forwarded-proto') || '').split(',')[0].trim();
+    const forwardedHost = String(request.get('x-forwarded-host') || '').split(',')[0].trim();
+    if (forwardedProto && forwardedHost) configuredUrl = `${forwardedProto}://${forwardedHost}`;
+  }
+
+  if (!configuredUrl) throw new Error('A public app URL is not configured.');
   const url = new URL(configuredUrl);
   const localHttp = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
   if (url.protocol !== 'https:' && !localHttp) {
-    throw new Error('APP_BASE_URL must use HTTPS, except for localhost development.');
+    throw new Error('The app URL must use HTTPS, except for localhost development.');
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error('The app URL must not contain credentials, a query, or a fragment.');
   }
   return `${url.origin}/api/payments/paystack/callback`;
 }
 
 async function paystackRequest(endpoint, options = {}) {
-  const response = await fetch(`https://api.paystack.co${endpoint}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${paystackSecret()}`,
-      'Content-Type': 'application/json',
-      ...(options.headers || {})
-    }
-  });
-  const result = await response.json();
+  const timeout = AbortSignal.timeout(15000);
+  let response;
+  try {
+    response = await fetch(`https://api.paystack.co${endpoint}`, {
+      ...options,
+      signal: timeout,
+      headers: {
+        Authorization: `Bearer ${paystackSecret()}`,
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      }
+    });
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw new Error('Paystack did not respond in time.');
+    throw error;
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch (error) {
+    throw new Error('Paystack returned an invalid response.');
+  }
   if (!response.ok || !result.status) {
     throw new Error(result.message || 'Paystack request failed.');
   }
@@ -348,7 +373,7 @@ app.post('/api/payments/quote', requireAccount, (request, response) => {
   let paymentsAvailable = false;
   try {
     paystackSecret();
-    paymentCallbackUrl();
+    paymentCallbackUrl(request);
     paymentsAvailable = true;
   } catch (error) {}
   response.json({ ok: true, items, totals: orderTotals(items, promoCode), paymentsAvailable });
@@ -379,7 +404,7 @@ app.post('/api/payments/paystack/initialize', requireAccount, async (request, re
   let callbackUrl;
   try {
     paystackSecret();
-    callbackUrl = paymentCallbackUrl();
+    callbackUrl = paymentCallbackUrl(request);
   } catch (error) {
     return response.status(503).json({ ok: false, message: 'Online payments are not configured yet.' });
   }
@@ -598,4 +623,12 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkoutItems, orderTotals, paidTransactionMatches, validPaystackSignature, validPromoCode };
+module.exports = {
+  checkoutItems,
+  orderTotals,
+  paidTransactionMatches,
+  validPaystackSignature,
+  validPromoCode,
+  paymentCallbackUrl,
+  pool
+};

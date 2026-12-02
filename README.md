@@ -32,6 +32,6 @@ Opening pages directly with `file://` does not support checkout. The storefront 
 1. Push this project to a GitHub repository.
 2. In Render, create a Blueprint from that repository.
 3. Render reads `render.yaml` to create the Node web service and PostgreSQL database.
-4. Set the `PAYSTACK_SECRET_KEY` environment variable in the Render service using the live secret from your Paystack dashboard. The `render.yaml` blueprint prompts for this secret; it is not stored in the repository.
+4. Set the `PAYSTACK_SECRET_KEY` environment variable in the Render service using the live secret from your Paystack dashboard. Set `APP_BASE_URL` to the public HTTPS URL of the deployed service (for example, `https://whisper-rose.onrender.com`) if Render's automatic `RENDER_EXTERNAL_URL` is not available. The `render.yaml` blueprint prompts for these optional service values; they are not stored in the repository.
 
 The free Render database is temporary and expires according to Render's free-tier policy. Choose a paid database plan for production accounts that must persist. Password reset and social sign-in remain disabled for database accounts until verified recovery and server-side provider verification are configured.
